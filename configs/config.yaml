@@ -15,11 +15,11 @@ project:
 generation_3d:
   model_name: "PointNetAE"
   dataset:
-    source: "ModelNet10 / ShapeNetCore (subset)"
+    source: "ModelNet10 (subset)"
     raw_dir: "data/"
     processed_dir: "data/processed/"
     categories: ["bed", "chair", "sofa", "table"]
-    num_points: 1024
+    num_points: 2048
     normalize: true
   architecture:
     latent_dim: 256
@@ -29,8 +29,8 @@ generation_3d:
     loss_function: "Chamfer Distance"
     optimizer: "Adam"
     learning_rate: 0.001
-    batch_size: 32
-    epochs: 100
+    batch_size: 16
+    epochs: 15
     seed: 42
   outputs:
     loss_curve: "results/figures/pointnet_ae_loss.png"
@@ -38,7 +38,8 @@ generation_3d:
     sample_generated: "results/figures/sample_generated.png"
 
 # Partie 2 : Reconstruction de scène réelle (COLMAP + 3D Gaussian Splatting)
-reconstruction_3dgs:
+# v1 : premier essai avec 9 photos
+reconstruction_3dgs_v1:
   dataset:
     images_dir: "splatting_data/images/"
     num_images: 9
@@ -52,11 +53,11 @@ reconstruction_3dgs:
     feature_extractor: "SIFT"
     matcher: "exhaustive"
     init_pair: [7, 8]
-    registered_images: 9
+    registered_images: 2
     initial_points_3d: 113
-    reprojection_error_px: 2.20133
+    bundle_adjustment_cost_px: 2.20133
   gaussian_splatting:
-    resolution_downsample_factor: 4   # paramètre -r 4
+    resolution_downsample_factor: 4
     iterations: 3000
     save_iterations: [3000]
     loss: "L1 + D-SSIM"
@@ -66,3 +67,25 @@ reconstruction_3dgs:
     metrics_json: "results/tables/metrics_3k.json"
     renders_dir: "results/figures/"
     demo_video: "demo/demo_3dgs_3k.mp4"
+
+# v2 : 70 images extraites d'une vidéo autour d'une boîte de thé
+reconstruction_3dgs_v2:
+  dataset:
+    images_dir: "splatting_data/v2/donnees_v2/images/"
+    num_images: 70
+    resolution: "1280x720"
+  colmap:
+    camera_model: "SIMPLE_PINHOLE"
+    single_camera: 1
+    feature_extractor: "SIFT"
+    matcher: "exhaustive"
+    registered_images: 70
+    initial_points_3d: 11321
+    mean_reprojection_error_px: 0.66
+  gaussian_splatting:
+    iterations: 7000
+    save_iterations: [7000]
+    loss: "L1 + D-SSIM"
+  outputs:
+    point_cloud_ply: "results/point_cloud_pruned.ply"
+    demo_video: "demo/demo_v2.mp4"

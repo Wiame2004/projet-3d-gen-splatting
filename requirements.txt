@@ -1,0 +1,6 @@
+numpy
+torch
+trimesh
+matplotlib
+plyfile
+opencv-python

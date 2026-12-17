@@ -6,7 +6,7 @@
     "camera_model": "SIMPLE_PINHOLE"
   },
   "colmap_sfm": {
-    "connected_images": 9,
+    "connected_images": 2,
     "initial_pair": [7, 8],
     "final_bundle_adjustment_cost_px": 2.20133,
     "initial_points3d": 113
