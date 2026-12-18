@@ -19,4 +19,4 @@ git clone <URL_DU_DEPOT>
 cd projet-3d-gen-splatting
 pip install -r requirements.txt
 ## Rapport
-Le rapport complet du projet est disponible ici : [Rapport du projet](report/Rapport%20Projet%206%20wiame%20-douae.pdf)
+Le rapport complet du projet est disponible ici : [Rapport du projet](report/Rapport_Projet_6_elhadraouiwiame-douaebbenabou.pdf)
