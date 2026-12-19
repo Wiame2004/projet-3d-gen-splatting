@@ -31,6 +31,8 @@ def prepare_dataset(
     num_points: int = 2048,
     max_total_objects: int = 2000,
     seed: int = 42,
+    up_axis: str = "z",
+    source: str = "ModelNet10",
 ):
     raw_path = Path(raw_dir)
     out_path = Path(out_dir)
@@ -59,6 +61,7 @@ def prepare_dataset(
 
     all_points = []
     all_labels = []
+    all_names = []
     cat_to_idx = {cat: idx for idx, cat in enumerate(categories)}
 
     for cat, file_path in samples:
@@ -66,6 +69,7 @@ def prepare_dataset(
             pts = mesh_to_normalized_pointcloud(file_path, num_points=num_points)
             all_points.append(pts)
             all_labels.append(cat_to_idx[cat])
+            all_names.append(f"{cat}/{file_path.stem}")
         except Exception as exc:
             print(f"[AVERTISSEMENT] Ignoré {file_path} : {exc}")
 
@@ -86,6 +90,8 @@ def prepare_dataset(
     for split_name, idx in splits.items():
         np.save(out_path / f"points_{split_name}.npy", X[idx])
         np.save(out_path / f"labels_{split_name}.npy", y[idx])
+        with open(out_path / f"names_{split_name}.json", "w", encoding="utf-8") as fp:
+            json.dump([all_names[i] for i in idx], fp, ensure_ascii=False)
 
     meta = {
         "num_points": num_points,
@@ -93,6 +99,8 @@ def prepare_dataset(
         "cat_to_idx": cat_to_idx,
         "counts": {k: int(len(v)) for k, v in splits.items()},
         "total_saved": int(n_total),
+        "up_axis": up_axis,
+        "source": source,
     }
     with open(out_path / "metadata.json", "w", encoding="utf-8") as fp:
         json.dump(meta, fp, indent=2, ensure_ascii=False)

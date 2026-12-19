@@ -1,0 +1,14 @@
+{
+  "num_images": 70,
+  "colmap_seconds": 1060.6,
+  "train_seconds": 56.9,
+  "render_total_seconds": 11.5,
+  "rendered_views": 70,
+  "compression": {
+    "num_gaussians": 229962,
+    "ply_size_mb": 54.39,
+    "splat_size_mb": 7.02,
+    "size_reduction_pct": 87.1,
+    "compress_seconds": 0.41
+  }
+}

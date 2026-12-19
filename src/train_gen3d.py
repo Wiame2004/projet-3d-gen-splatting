@@ -100,6 +100,15 @@ def train_and_evaluate(
     )
     print(f"Test Chamfer Distance: {test_loss:.6f} | Max VRAM: {max_vram_gb:.2f} Go")
 
+    # Sauvegarde du modèle pour l'application web (webapp/)
+    ckpt_dir = res_path / "checkpoints"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {"state_dict": model.state_dict(), "num_points": num_points,
+         "latent_dim": latent_dim, "test_chamfer": test_loss, "epochs": epochs},
+        ckpt_dir / "pointnet_ae.pt",
+    )
+
     # Courbe d'apprentissage
     plt.figure(figsize=(7, 4))
     plt.plot(range(1, epochs + 1), train_losses, label="Train Chamfer Distance")
@@ -131,4 +140,11 @@ def train_and_evaluate(
 
 
 if __name__ == "__main__":
-    train_and_evaluate(epochs=15, batch_size=16)
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=15)
+    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--data-dir", default="data/processed")
+    a = ap.parse_args()
+    train_and_evaluate(data_dir=a.data_dir, epochs=a.epochs, batch_size=a.batch_size)

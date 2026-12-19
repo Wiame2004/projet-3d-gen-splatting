@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Projet 6 — Génération et reconstruction 3D</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script type="importmap">
+  { "imports": { "three": "{{ url_for('static', filename='js/three.module.min.js') }}" } }
+  </script>
+</head>
+<body>
+<header>
+  <h1>Projet 6 · Génération et reconstruction 3D</h1>
+  <p class="sub">Nuages de points (PointNetAE) et scène reconstruite par 3D Gaussian Splatting</p>
+  <nav>
+    <button class="tab active" data-tab="data">Jeu de données</button>
+    <button class="tab" data-tab="model">Reconstruction et génération</button>
+    <button class="tab" data-tab="scene">Scène 3D Gaussian Splatting</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ Données ============ -->
+  <section id="tab-data" class="panel active">
+    <div class="grid2">
+      <div class="card">
+        <h2>Explorer un objet</h2>
+        <div class="row">
+          <label>Ensemble
+            <select id="d-split"><option>train</option><option>val</option><option selected>test</option></select>
+          </label>
+          <label>Catégorie <select id="d-cat"></select></label>
+        </div>
+        <label>Objet <span id="d-count" class="muted"></span>
+          <input type="range" id="d-idx" min="0" max="0" value="0">
+        </label>
+        <p id="d-name" class="muted"></p>
+        <div class="viewer" id="v-data"></div>
+        <label class="inline"><input type="checkbox" id="d-rot" checked> Rotation automatique</label>
+      </div>
+      <div class="card">
+        <h2>Statistiques du jeu</h2>
+        <p id="s-source" class="muted"></p>
+        <table id="s-table"><thead>
+          <tr><th>Catégorie</th><th>Train</th><th>Val</th><th>Test</th><th>Dimensions moy. (x·y·z)</th></tr>
+        </thead><tbody></tbody></table>
+        <p class="muted small">Chaque objet est échantillonné en nuage de points, centré à l'origine puis
+        mis à l'échelle dans la sphère unité.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Modèle ============ -->
+  <section id="tab-model" class="panel">
+    <div id="model-warn" class="warn" hidden></div>
+    <div class="card">
+      <h2>Reconstruction par PointNetAE</h2>
+      <div class="row">
+        <label>Ensemble
+          <select id="m-split"><option>train</option><option>val</option><option selected>test</option></select>
+        </label>
+        <label>Catégorie <select id="m-cat"></select></label>
+        <label class="grow">Objet <input type="range" id="m-idx" min="0" max="0" value="0"></label>
+        <button id="m-run">Reconstruire</button>
+      </div>
+      <div class="grid2">
+        <figure><div class="viewer small-v" id="v-orig"></div><figcaption>Forme réelle</figcaption></figure>
+        <figure><div class="viewer small-v" id="v-rec"></div>
+          <figcaption>Reconstruction · Chamfer Distance : <b id="m-cd">—</b></figcaption></figure>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Générer une nouvelle forme</h2>
+        <p class="muted small">Un code latent est tiré autour de la moyenne de la catégorie choisie,
+        puis décodé par le modèle.</p>
+        <div class="row">
+          <label>Catégorie <select id="g-cat"></select></label>
+          <label>Graine <input type="number" id="g-seed" value="1" min="0" style="width:5rem"></label>
+          <label class="grow">Diversité <input type="range" id="g-temp" min="0" max="2" step="0.1" value="1"></label>
+          <button id="g-run">Générer</button>
+        </div>
+        <div class="viewer small-v" id="v-gen"></div>
+      </div>
+      <div class="card">
+        <h2>Interpoler dans l'espace latent</h2>
+        <p class="muted small">Passage progressif de l'objet sélectionné ci-dessus vers un autre objet.</p>
+        <div class="row">
+          <button id="i-run">Choisir un autre objet au hasard</button>
+          <span id="i-target" class="muted"></span>
+        </div>
+        <label>Mélange <input type="range" id="i-t" min="0" max="10" value="0" disabled></label>
+        <div class="viewer small-v" id="v-int"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Scène ============ -->
+  <section id="tab-scene" class="panel">
+    <div class="grid2">
+      <div class="card">
+        <h2>Visionneuse de la scène reconstruite</h2>
+        <div id="sc-empty" class="warn" hidden>Aucune scène chargée : envoyez le fichier
+          <code>point_cloud.ply</code> produit par l'entraînement 3DGS (formulaire à droite).</div>
+        <div class="viewer big-v" id="v-splat"></div>
+        <div class="row">
+          <label class="inline"><input type="checkbox" id="sp-flip" checked> Retourner (axe Y de COLMAP)</label>
+          <label class="inline"><input type="checkbox" id="sp-filter" checked> Masquer les gaussiennes parasites</label>
+          <label class="inline">Taille <input type="range" id="sp-size" min="0.3" max="4" step="0.1" value="1.2"></label>
+          <span id="sp-info" class="muted"></span>
+        </div>
+        <p class="muted small">Aperçu en gaussiennes isotropes (couleur, opacité, échelle moyenne) :
+        approximation temps réel du rendu 3DGS complet.</p>
+      </div>
+      <div>
+        <div class="card">
+          <h2>Importer / compresser une scène</h2>
+          <p class="muted small">Un <code>.ply</code> 3DGS est converti en <code>.splat</code>
+          (opacité, couleur, échelle et rotation encodées sur 32 octets par gaussienne).</p>
+          <form id="up-form">
+            <input type="file" id="up-file" accept=".ply,.splat" required>
+            <button>Envoyer et convertir</button>
+          </form>
+          <p id="up-res" class="muted"></p>
+        </div>
+        <div class="card" id="video-card" hidden>
+          <h2>Vidéo de démonstration</h2>
+          <video id="video" controls preload="metadata"></video>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Données : <span id="f-source">—</span> · Modèle : PointNetAE · Scène : COLMAP + 3D Gaussian Splatting</footer>
+
+<script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

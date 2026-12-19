@@ -40,4 +40,9 @@ data/processed/
 Thumbs.db
 .vscode/
 .idea/
-splatting_data/v2/
+# Données ShapeNet téléchargées (src/fetch_shapenet.py)
+data/shapenet_raw/
+data/.hf_cache/
+
+# Scène de démonstration locale
+demo/model.splat

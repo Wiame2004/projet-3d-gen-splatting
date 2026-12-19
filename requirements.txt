@@ -1,6 +1,12 @@
+# Génération 3D (PointNetAE) et préparation des données
 numpy
 torch
 trimesh
+scipy
 matplotlib
+pyyaml
 plyfile
-opencv-python
+huggingface_hub
+
+# Application web (webapp/)
+flask
