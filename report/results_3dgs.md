@@ -1,48 +1,51 @@
 ﻿## Résultats de reconstruction 3D par Gaussian Splatting
 
-## Version 1 : 9 photographies
-
 ### 1. Protocole expérimental et jeu de données
-- **Données d'entrée** : 9 images aux résolutions hétérogènes (`960x1280`, `1280x960` et `3120x4160`), stockées dans `splatting_data/images/` (sources brutes dans `splatting_data/raw_images/`).
-- **Estimation des poses (COLMAP SfM)** : configuration multi-caméras (`single_camera = 0`) avec le modèle `SIMPLE_PINHOLE`. Seules 2 images sur 9 ont été recalées (paire initiale `[7, 8]`), produisant **113 points 3D initiaux** et un coût final d'ajustement de faisceaux (*bundle adjustment*) de **2,20133 px**.
-- **Environnement d'entraînement** : Google Colab, GPU **NVIDIA Tesla T4** (cible ≤ 12 Go VRAM), sous-échantillonnage `-r 4` et correctif `<cstdint>` dans `rasterizer_impl.h` pour la compilation CUDA.
+- **Données d'entrée (jeu principal, v2)** : **70 images** (`img_001` à `img_070`) d'une boîte de thé posée sur une table, extraites d'une vidéo, stockées dans `splatting_data/v2/donnees_v2/images/`.
+- **Estimation des poses et nuage initial (COLMAP SfM)** : extraction SIFT (CPU), appariement exhaustif, modèle `SIMPLE_PINHOLE` avec `single_camera = 0`. Les **70 images sur 70** ont été recalées, produisant **11 054 points 3D initiaux** (65 907 observations) pour une erreur de reprojection moyenne de **0,650796 px**. Durée totale de la phase COLMAP : **1 060,6 s** (CPU).
+- **Environnement d'entraînement** : **Google Colab**, GPU **NVIDIA Tesla T4** (contrainte cible ≤ 12 Go de VRAM), facteur de sous-échantillonnage `-r 4`, correctifs de compilation CUDA (`<cstdint>` dans `rasterizer_impl.h`, `<cfloat>` pour `simple-knn`).
+- **Premier essai (v1, conservé pour comparaison)** : 9 images hétérogènes d'une boîte blanche. Seules 2 images sur 9 étaient recalées au départ ; la couverture était trop faible pour un résultat exploitable, d'où le passage au jeu v2.
 
 ### 2. Performances et métriques (3 000 itérations)
 
-| Paramètre / Métrique | Valeur observée |
-| :--- | :--- |
-| **Images recalées (COLMAP)** | 2 / 9 |
-| **Paire initiale SfM** | `[7, 8]` |
-| **Coût final bundle adjustment** | `2.20133 px` |
-| **Points 3D initiaux** | `113` |
-| **GPU / Contrainte VRAM** | NVIDIA Tesla T4 (≤ 12 Go) |
-| **Facteur de résolution** | `-r 4` |
-| **Itérations d'entraînement** | `3000` |
-| **Loss finale** | `0.0105611` |
-| **Taille de `point_cloud.ply`** | `5.1M` |
-| **Rendus d'entraînement exportés** | `00000.png` (282 Ko), `00001.png` (304 Ko) |
+| Paramètre / Métrique | v2 (70 images) | v1 (9 images) |
+| :--- | :--- | :--- |
+| **Images recalées (COLMAP)** | 70 / 70 | 9 / 9 (essai initial) |
+| **Points 3D initiaux** | 11 054 | 113 |
+| **Erreur de reprojection moyenne** | 0,650796 px | 2,20133 px |
+| **Durée COLMAP** | 1 060,6 s | non mesurée |
+| **GPU / contrainte VRAM** | Tesla T4 (≤ 12 Go) | Tesla T4 (≤ 12 Go) |
+| **Facteur de résolution** | `-r 4` | `-r 4` |
+| **Itérations** | 3 000 | 3 000 |
+| **Durée d'entraînement** | 56,9 s (≈ 89,7 it/s) | non mesurée |
+| **Loss finale** | 0,0744737 | 0,0105611 |
+| **Nombre de gaussiennes** | 229 962 | non mesuré |
+| **Rendu de 70 vues (approx.)** | 11,5 s | non mesuré |
 
-Les métriques détaillées sont dans `results/tables/metrics_3k.json`.
+Remarque : les deux pertes ne sont pas comparables directement, car les scènes, le nombre de vues et le nombre de gaussiennes diffèrent.
 
-### 3. Analyse qualitative
-Les deux rendus correspondent à des vues d'entraînement :
+### 3. Compression et vitesse
+Le nuage de gaussiennes est converti du format `.ply` (formé de tous les attributs, harmoniques sphériques comprises) vers le format compact `.splat` (32 octets par gaussienne : position, échelle, couleur, opacité, rotation).
+
+| Format | Taille | Gain |
+| :--- | :--- | :--- |
+| `point_cloud.ply` | 54,39 Mo | – |
+| `model.splat` | 7,02 Mo | **−87,1 %** |
+
+La conversion prend 0,41 s. Le format `.splat` ne conserve que la couleur de base (composante DC) : les reflets dépendant du point de vue sont perdus, ce qui constitue le compromis qualité / taille de cette compression.
+
+Le temps de rendu des 70 vues (11,5 s) est une approximation, car il inclut le chargement du modèle et l'écriture des images.
+
+### 4. Visualisation
+La scène `model.splat` est affichée dans l'application web (Flask + Three.js, onglet « Scène 3D Gaussian Splatting »). La visionneuse est une approximation par sprites de points, sans tri ni anisotropie des gaussiennes. Un filtre optionnel masque les gaussiennes parasites (échelle supérieure au 97e centile ou opacité inférieure à 0,3). Les rendus d'entraînement du premier essai restent dans `results/figures/` :
 
 - ![Rendu d'entraînement 00000](../results/figures/00000.png)
 - ![Rendu d'entraînement 00001](../results/figures/00001.png)
 
-Cet essai valide l'exécution technique de la chaîne (SfM, compilation CUDA, optimisation, rendu), mais pas la qualité de la reconstruction 3D, puisque seules 2 vues ont été utilisées. Causes probables : trop peu de photos, fonds différents, objet déplacé ou ouvert entre les prises de vue.
+Capture de la scène v2 : `results/figures/scene_v2_viewer.png` (à ajouter).
 
-## Version 2 : vidéo autour de l'objet
+### 5. Analyse
+Avec 70 vues recalées et un nuage initial de 11 054 points, la chaîne complète (SfM, extensions CUDA `diff-gaussian-rasterization`, `simple-knn` et `fused-ssim`, optimisation, rendu, compression) fonctionne en moins d'une minute d'entraînement sur T4. Les gaussiennes parasites (« floaters ») apparaissent surtout en périphérie de la scène, là où peu de vues se recoupent ; la surface brillante de la table, qui produit des reflets, est également une source d'erreur. Pistes d'amélioration : passer à 7 000 itérations, photographier en lumière diffuse pour éviter les reflets, et masquer l'arrière-plan.
 
-Pour corriger ces problèmes, une nouvelle acquisition a été réalisée : une boîte de thé immobile, filmée en tournant autour. 70 images ont été extraites de la vidéo.
-
-| Paramètre / Métrique | v1 | v2 |
-| :--- | :--- | :--- |
-| **Images en entrée** | 9 | 70 |
-| **Images recalées (COLMAP)** | 2 | 70 |
-| **Points 3D initiaux** | 113 | 11 321 |
-
-L'erreur de reprojection moyenne de la v2 est de **0,66 px** (mesure différente du coût de bundle adjustment rapporté pour la v1). L'objet et le protocole ayant tous deux changé, l'amélioration ne peut pas être attribuée au seul nombre d'images.
-
-## Organisation du dépôt
-Le dépôt Git (`Wiame2004/projet-3d-gen-splatting`) conserve les données d'entrée légères, les figures et les métriques. Les fichiers 3D volumineux (`*.ply`, `*.splat`, checkpoints) sont exclus via `.gitignore`.
+### 6. Organisation du dépôt
+Le dépôt Git (`Wiame2004/projet-3d-gen-splatting`) conserve les données légères, les figures (`results/figures/`) et les tableaux de métriques (`results/tables/metrics_3k.json` pour la v1, `results/tables/metrics_v2_colab.json` pour la v2). Les fichiers volumineux (`*.ply`, `*.splat`, checkpoints) et les dossiers temporaires sont exclus via `.gitignore`.

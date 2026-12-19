@@ -15,12 +15,23 @@ project:
 generation_3d:
   model_name: "PointNetAE"
   dataset:
-    source: "ModelNet10 (subset)"
+    source: "ModelNet10 (4 catégories)"
     raw_dir: "data/"
     processed_dir: "data/processed/"
     categories: ["bed", "chair", "sofa", "table"]
     num_points: 2048
+    total_objects: 1500
+    splits: {train: 1050, val: 225, test: 225}
     normalize: true
+    up_axis: "z"          # ModelNet10 est orienté Z-up (ShapeNet : "y")
+    seed: 42              # graine du découpage train/val/test
+  # Option : ShapeNetCore depuis Hugging Face (script src/fetch_shapenet.py).
+  # Accès au dataset ShapeNet/ShapeNetCore à demander sur Hugging Face (validation manuelle).
+  shapenet_option:
+    repo: "ShapeNet/ShapeNetCore"
+    synsets: {bed: "02818832", chair: "03001627", sofa: "04256520", table: "04379243"}
+    objects_per_category: 400
+    up_axis: "y"          # model_normalized.obj de ShapeNet
   architecture:
     latent_dim: 256
     encoder: "PointNet (Conv1D + BatchNorm + ReLU + MaxPool)"
@@ -29,63 +40,77 @@ generation_3d:
     loss_function: "Chamfer Distance"
     optimizer: "Adam"
     learning_rate: 0.001
-    batch_size: 16
-    epochs: 15
-    seed: 42
+    batch_size: 32
+    epochs: 50
+  results:
+    test_chamfer_distance: 0.004926
+    max_vram_gb: 1.82
+    training_minutes: 4.3
+    hardware: "NVIDIA Tesla T4 (Google Colab)"
   outputs:
     loss_curve: "results/figures/pointnet_ae_loss.png"
     sample_reconstruction: "results/figures/sample_reconstruction.png"
     sample_generated: "results/figures/sample_generated.png"
+    checkpoint: "results/checkpoints/pointnet_ae.pt"
 
 # Partie 2 : Reconstruction de scène réelle (COLMAP + 3D Gaussian Splatting)
-# v1 : premier essai avec 9 photos
-reconstruction_3dgs_v1:
-  dataset:
-    images_dir: "splatting_data/images/"
-    num_images: 9
-    resolutions:
-      - "960x1280"
-      - "1280x960"
-      - "3120x4160"
-  colmap:
-    camera_model: "SIMPLE_PINHOLE"
-    single_camera: 0
-    feature_extractor: "SIFT"
-    matcher: "exhaustive"
-    init_pair: [7, 8]
-    registered_images: 2
-    initial_points_3d: 113
-    bundle_adjustment_cost_px: 2.20133
-  gaussian_splatting:
-    resolution_downsample_factor: 4
-    iterations: 3000
-    save_iterations: [3000]
-    loss: "L1 + D-SSIM"
-    cuda_patch: "#include <cstdint> dans rasterizer_impl.h"
-  outputs:
-    point_cloud_ply: "gs_output_3k/point_cloud/iteration_3000/point_cloud.ply"
-    metrics_json: "results/tables/metrics_3k.json"
-    renders_dir: "results/figures/"
-    demo_video: "demo/demo_3dgs_3k.mp4"
-
-# v2 : 70 images extraites d'une vidéo autour d'une boîte de thé
-reconstruction_3dgs_v2:
+reconstruction_3dgs:
+  # Jeu principal (v2) : boîte de thé, images extraites d'une vidéo
   dataset:
     images_dir: "splatting_data/v2/donnees_v2/images/"
     num_images: 70
-    resolution: "1280x720"
   colmap:
     camera_model: "SIMPLE_PINHOLE"
-    single_camera: 1
-    feature_extractor: "SIFT"
+    single_camera: 0
+    feature_extractor: "SIFT (CPU)"
     matcher: "exhaustive"
     registered_images: 70
-    initial_points_3d: 11321
-    mean_reprojection_error_px: 0.66
+    initial_points_3d: 11054
+    reprojection_error_px: 0.650796
+    duration_seconds: 1060.6
   gaussian_splatting:
-    iterations: 7000
-    save_iterations: [7000]
+    resolution_downsample_factor: 4   # paramètre -r 4
+    iterations: 3000
+    save_iterations: [3000]
     loss: "L1 + D-SSIM"
+    final_loss: 0.0744737
+    train_seconds: 56.9
+    num_gaussians: 229962
+    cuda_patch: "#include <cstdint> (rasterizer_impl.h) et #include <cfloat> (simple_knn.cu)"
+  compression:
+    ply_size_mb: 54.39
+    splat_size_mb: 7.02
+    size_reduction_pct: 87.1
+    compress_seconds: 0.41
+  render:
+    views: 70
+    total_seconds: 11.5      # approximation : inclut chargement du modèle et écriture des images
   outputs:
-    point_cloud_ply: "results/point_cloud_pruned.ply"
-    demo_video: "demo/demo_v2.mp4"
+    point_cloud_ply: "gs_output_3k/point_cloud/iteration_3000/point_cloud.ply"
+    splat: "demo/model.splat"
+    metrics_json: "results/tables/metrics_v2_colab.json"
+    viewer: "application web (onglet Scène 3D Gaussian Splatting)"
+
+  # Premier essai (v1), conservé pour comparaison : boîte blanche, 9 photos
+  v1_dataset:
+    images_dir: "splatting_data/images/"
+    num_images: 9
+    resolutions: ["960x1280", "1280x960", "3120x4160"]
+    colmap:
+      init_pair: [7, 8]
+      registered_images: 9
+      initial_points_3d: 113
+      reprojection_error_px: 2.20133
+    gaussian_splatting:
+      iterations: 3000
+      final_loss: 0.0105611
+      ply_size: "5.1M"
+    metrics_json: "results/tables/metrics_3k.json"
+    demo_video: "demo/demo_3dgs_3k.mp4"
+
+# Application web (Flask + Three.js)
+webapp:
+  entrypoint: "python -m webapp.app"
+  url: "http://127.0.0.1:5000"
+  checkpoint: "results/checkpoints/pointnet_ae.pt"
+  splat_scene: "demo/model.splat"
